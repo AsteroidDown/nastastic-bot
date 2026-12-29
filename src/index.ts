@@ -1,3 +1,4 @@
+import { startRequestAlerts } from "./discord/requests.js";
 import { Events } from "discord.js";
 import { RadarrClient } from "./arr/radarr.js";
 import { SonarrClient } from "./arr/sonarr.js";
@@ -33,6 +34,7 @@ async function main(): Promise<void> {
     await new Promise<void>((resolve) => client.once(Events.ClientReady, () => resolve()));
   }
   console.log(`NAStastic Bot running commit ${process.env.APP_COMMIT || "local"} as ${client.user?.tag}`);
+  startRequestAlerts(client, config.discord.guildId);
   const announcer = createReleaseAnnouncer(client, config);
   startArrWebhookServer({ config, announcer });
 }

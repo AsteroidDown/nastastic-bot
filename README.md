@@ -84,3 +84,33 @@ docker compose up -d --build
 ```
 
 For TrueNAS SCALE custom apps, use the `Dockerfile` image and configure the same environment variables shown in `.env.example`.
+
+## Private alerts for website requests
+
+The existing NAStastic bot can post a message for each newly accepted live website request. This is separate from Sonarr and Radarr release notifications. No Discord webhook or new network port is needed.
+
+1. Create a private Discord text channel named requests in the bot's configured server. Explicitly deny View Channel for @everyone. Grant your account access and give the bot View Channel, Send Messages and Embed Links. Check other role and member overrides. Administrators retain access. Set your personal notifications to All Messages. Enable Developer Mode in Discord's Advanced settings and copy the channel ID.
+2. Create a private directory on the NAS, for example /mnt/reds/nastastic-alerts, outside SMB shares. Give the website (UID 1000) write access and the bot read and delete access. Alert files use mode 0600. The supplied bot image runs as root. If using a non-root bot, use the same UID for both services and check dataset permissions.
+3. Update both images. In each TrueNAS app merge the settings below into the indicated service. Replace the example ID. Append volume entries to existing lists and keep existing environment settings. Do not replace an entire app with a snippet.
+
+Bot service
+
+```yaml
+    environment:
+      REQUESTS_CHANNEL_ID: "YOUR_CHANNEL_ID"
+    volumes:
+      - /mnt/reds/nastastic-alerts:/request-alerts
+```
+
+Website service
+
+```yaml
+    environment:
+      REQUEST_ALERT_DIR: /request-alerts
+    volumes:
+      - /mnt/reds/nastastic-alerts:/request-alerts
+```
+
+4. Save the bot first, then the website. Remove any obsolete DISCORD_REQUEST_WEBHOOK_URL setting from website.env. Only the bot needs the Discord token. Test with the next intended live website request.
+
+With one bot instance, pending alerts are checked every five seconds and retried after send errors. The bot requires a text channel in the configured guild with an explicit @everyone View Channel denial. A successful send removes the file. An interruption between sending and removing a file can cause a duplicate. Check bot logs if alerts accumulate. The queue contains requester names and title details. Keep access restricted.
