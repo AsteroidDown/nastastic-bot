@@ -1,3 +1,4 @@
+import { applyAvatar } from "./discord/avatar.js";
 import { startRequestAlerts } from "./discord/requests.js";
 import { Events } from "discord.js";
 import { RadarrClient } from "./arr/radarr.js";
@@ -35,6 +36,11 @@ async function main(): Promise<void> {
   }
   console.log(`NAStastic Bot running commit ${process.env.APP_COMMIT || "local"} as ${client.user?.tag}`);
   startRequestAlerts(client, config.discord.guildId);
+  const alertDir = process.env.REQUEST_ALERT_DIR || (process.env.REQUESTS_CHANNEL_ID ? "/request-alerts" : undefined);
+  if (client.user && alertDir) {
+    void applyAvatar(client.user, alertDir).catch(() =>
+      console.warn("Discord avatar update failed. Check the alerts mount and Discord access."));
+  }
   const announcer = createReleaseAnnouncer(client, config);
   startArrWebhookServer({ config, announcer });
 }

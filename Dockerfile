@@ -16,5 +16,6 @@ ARG SOURCE_COMMIT=local
 ENV APP_COMMIT=$SOURCE_COMMIT
 COPY package*.json ./
 RUN npm ci --omit=dev
+COPY avatar.png ./
 COPY --from=build /app/dist ./dist
 CMD ["node", "dist/src/index.js"]
