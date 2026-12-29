@@ -1,3 +1,4 @@
+import { trackRequest } from "./history.js";
 import {
   Client,
   Events,
@@ -46,6 +47,7 @@ type PendingSelection =
     }
   | {
       kind: "sonarr_release";
+      track: ReturnType<typeof trackRequest>;
       requesterId: string;
       title: string;
       seasonNumber: number;
@@ -178,7 +180,8 @@ async function handleMovieRequest(
 
   logRequest("movie_add_search_started", message, { match: formatMovieChoice(match), quality });
   await sendMessage(message, `Searching for ${formatMovieChoice(match)}...`);
-  const result = await services.radarr.addLookupAndSearch(match, quality);
+  const track = trackRequest(message.member?.displayName ?? message.author.displayName, match, quality);
+  const result = await track(() => services.radarr.addLookupAndSearch(match, quality));
   logRequest("movie_add_search_completed", message, result);
   await sendMessage(message, withSiteNote(formatRadarrResult(result)));
 }
@@ -246,9 +249,10 @@ async function handleShowRequest(
 
   logRequest("show_add_search_started", message, { match: formatShowChoice(match), quality, searchScope });
   await sendMessage(message, `Searching for ${formatShowChoice(match)}...`);
-  const result = await services.sonarr.addLookupAndSearch(match, quality, searchScope);
+  const track = trackRequest(message.member?.displayName ?? message.author.displayName, match, quality, searchScope);
+  const result = await track(() => services.sonarr.addLookupAndSearch(match, quality, searchScope));
   logRequest("show_add_search_completed", message, result);
-  await handleSonarrSearchResult(message, message.author.id, result, pendingSelections);
+  await handleSonarrSearchResult(message, message.author.id, result, pendingSelections, track);
 }
 
 async function promptForMovieSelection(
@@ -295,7 +299,8 @@ async function handleSonarrSearchResult(
   message: Message,
   requesterId: string,
   result: SonarrSearchResult,
-  pendingSelections: Map<string, PendingSelection>
+  pendingSelections: Map<string, PendingSelection>,
+  track: ReturnType<typeof trackRequest>
 ): Promise<void> {
   if (result.status !== "manual_options") {
     await sendMessage(message, withSiteNote(formatSonarrResult(result)));
@@ -309,6 +314,7 @@ async function handleSonarrSearchResult(
     result.seasonNumber,
     result.releases,
     pendingSelections,
+    track,
     result.comparisonUnavailable
   );
 }
@@ -320,12 +326,14 @@ async function promptForSonarrReleaseSelection(
   seasonNumber: number,
   releases: SonarrReleaseOption[],
   pendingSelections: Map<string, PendingSelection>,
+  track: ReturnType<typeof trackRequest>,
   comparisonUnavailable = false
 ): Promise<void> {
   const choices = releases.slice(0, MAX_SELECTIONS);
   const prompt = await sendMessage(message, formatSonarrReleaseOptions(title, seasonNumber, choices, comparisonUnavailable));
   storePendingSelection(prompt.id, pendingSelections, {
     kind: "sonarr_release",
+    track,
     requesterId,
     title,
     seasonNumber,
@@ -361,7 +369,8 @@ async function handleSelectionReaction(
       quality: pending.quality
     });
     await sendMessage(fullReaction.message as Message, `Searching for ${formatMovieChoice(match)}...`);
-    const result = await services.radarr.addLookupAndSearch(match, pending.quality);
+    const track = trackRequest(user.displayName ?? user.username ?? "Discord user", match, pending.quality);
+    const result = await track(() => services.radarr.addLookupAndSearch(match, pending.quality));
     logSelection("movie_selection_completed", fullReaction.message.id, user.id, result);
     await sendMessage(fullReaction.message as Message, withSiteNote(formatRadarrResult(result)));
     return;
@@ -378,7 +387,10 @@ async function handleSelectionReaction(
       shouldOverride
     });
     await sendMessage(fullReaction.message as Message, `Grabbing ${release.title}...`);
-    await services.sonarr.grabRelease(release, shouldOverride);
+    await pending.track(async () => {
+      await services.sonarr.grabRelease(release, shouldOverride);
+      return { status: "found" as const, title: pending.title };
+    });
     logSelection("sonarr_release_selection_completed", fullReaction.message.id, user.id, {
       title: pending.title,
       seasonNumber: pending.seasonNumber,
@@ -400,9 +412,10 @@ async function handleSelectionReaction(
     searchScope: pending.searchScope
   });
   await sendMessage(fullReaction.message as Message, `Searching for ${formatShowChoice(match)}...`);
-  const result = await services.sonarr.addLookupAndSearch(match, pending.quality, pending.searchScope);
+  const track = trackRequest(user.displayName ?? user.username ?? "Discord user", match, pending.quality, pending.searchScope);
+  const result = await track(() => services.sonarr.addLookupAndSearch(match, pending.quality, pending.searchScope));
   logSelection("show_selection_completed", fullReaction.message.id, user.id, result);
-  await handleSonarrSearchResult(fullReaction.message as Message, user.id || pending.requesterId, result, pendingSelections);
+  await handleSonarrSearchResult(fullReaction.message as Message, user.id || pending.requesterId, result, pendingSelections, track);
 }
 
 function pendingSelectionCount(pending: PendingSelection): number {

@@ -114,3 +114,7 @@ Website service
 4. Save the bot first, then the website. Remove any obsolete DISCORD_REQUEST_WEBHOOK_URL setting from website.env. Only the bot needs the Discord token. Test with the next intended live website request.
 
 With one bot instance, pending alerts are checked every five seconds and retried after send errors. The bot requires a text channel in the configured guild with an explicit @everyone View Channel denial. A successful send removes the file. An interruption between sending and removing a file can cause a duplicate. Check bot logs if alerts accumulate. The queue contains requester names and title details. Keep access restricted.
+
+## Showing Discord requests on the website
+
+With the same private writable /request-alerts mount on both apps, the bot writes small discord-*.event files for new movie and TV requests after a match is selected. The website imports these on the shared Requests page. Display names, titles, quality and request outcomes are visible to signed-in Plex members. No Discord IDs, message text or release details are included. Keep the directory private because files must be readable by the website UID. The bot skips these events when sending website alerts. If the website is offline, events remain until imported. Set REQUEST_ALERT_DIR to the mounted path on both apps.

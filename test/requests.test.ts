@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { trackRequest } from "../src/discord/history.js";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -55,4 +56,36 @@ test("final Discord results retain their message and link to the site within Dis
     assert.ok(reply.startsWith(result.slice(0, 10)));
     assert.equal(reply.match(/https:\/\/nastastic\.app/g)?.length, 1);
   }
+});
+
+test("manual release choices update a single request without leaking release data", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "discord-history-"));
+  t.after(() => rm(dir, {recursive:true,force:true}));
+  const track = trackRequest("Alex", {title:"Example",year:2020,tvdbId:42,titleSlug:"example",
+    images:[{coverType:"poster",remoteUrl:"https://image.tmdb.org/t/p/w500/show.jpg?token=private"}]},
+    "HD",{scope:"season",seasonNumber:2,monitorWholeShow:false},dir);
+  await track(async()=>({status:"manual_options",title:"private",seasonNumber:2,releases:[]}));
+  await track(async()=>({status:"found",title:"private"}));
+  const names = (await readdir(dir)).sort();
+  assert.equal(names.length,4);
+  const events = await Promise.all(names.map(async name=>{
+    assert.match(name,/^discord-.*\.event$/);
+    const raw = await readFile(join(dir,name),"utf8");
+    assert.doesNotMatch(raw,/private|releases/);
+    return JSON.parse(raw);
+  }));
+  assert.deepEqual(events.map(e=>e.status),["searching","manual_options","searching","found"]);
+  assert.equal(new Set(events.map(e=>e.id)).size,1);
+  assert.equal(events[0].season,2);
+  assert.equal(events[0].mediaId,"show:42");
+});
+
+test("a failed movie search records the failure and keeps the original bot error", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "discord-errors-"));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const track = trackRequest("Jamie",{title:"Movie",tmdbId:99,year:2023,titleSlug:"movie"},"HD",undefined,dir);
+  await assert.rejects(track(async()=>{ throw new Error("private"); }),/private/);
+  const raw = await readFile(join(dir,(await readdir(dir)).sort()[1]),"utf8");
+  assert.doesNotMatch(raw,/private/);
+  assert.equal(JSON.parse(raw).status,"failed");
 });
