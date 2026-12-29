@@ -79,7 +79,7 @@ export function createDiscordClient(services: BotServices): Client {
     } catch (error) {
       console.error("Failed to handle message", error);
       if (!message.author.bot) {
-        await safeReply(message, formatRequestFailure(error));
+        await safeReply(message, withSiteNote(formatRequestFailure(error)));
       }
     }
   });
@@ -134,7 +134,7 @@ async function handleMovieRequest(
   const parsed = parseMovieRequest(message.content);
   if (!parsed.ok) {
     logRequest("movie_parse_failed", message, { error: parsed.error });
-    await safeReply(message, parsed.error);
+    await safeReply(message, withSiteNote(parsed.error));
     return;
   }
 
@@ -172,7 +172,7 @@ async function handleMovieRequest(
       title: parsed.value.title,
       year: parsed.value.year
     });
-    await sendMessage(message, `Unable to identify ${parsed.value.title}`);
+    await sendMessage(message, withSiteNote(`Unable to identify ${parsed.value.title}`));
     return;
   }
 
@@ -180,7 +180,7 @@ async function handleMovieRequest(
   await sendMessage(message, `Searching for ${formatMovieChoice(match)}...`);
   const result = await services.radarr.addLookupAndSearch(match, quality);
   logRequest("movie_add_search_completed", message, result);
-  await sendMessage(message, formatRadarrResult(result));
+  await sendMessage(message, withSiteNote(formatRadarrResult(result)));
 }
 
 async function handleShowRequest(
@@ -191,7 +191,7 @@ async function handleShowRequest(
   const parsed = parseShowRequest(message.content);
   if (!parsed.ok) {
     logRequest("show_parse_failed", message, { error: parsed.error });
-    await safeReply(message, parsed.error);
+    await safeReply(message, withSiteNote(parsed.error));
     return;
   }
 
@@ -240,7 +240,7 @@ async function handleShowRequest(
       year: parsed.value.year,
       searchScope
     });
-    await sendMessage(message, `Unable to identify ${parsed.value.title}`);
+    await sendMessage(message, withSiteNote(`Unable to identify ${parsed.value.title}`));
     return;
   }
 
@@ -298,7 +298,7 @@ async function handleSonarrSearchResult(
   pendingSelections: Map<string, PendingSelection>
 ): Promise<void> {
   if (result.status !== "manual_options") {
-    await sendMessage(message, formatSonarrResult(result));
+    await sendMessage(message, withSiteNote(formatSonarrResult(result)));
     return;
   }
 
@@ -363,7 +363,7 @@ async function handleSelectionReaction(
     await sendMessage(fullReaction.message as Message, `Searching for ${formatMovieChoice(match)}...`);
     const result = await services.radarr.addLookupAndSearch(match, pending.quality);
     logSelection("movie_selection_completed", fullReaction.message.id, user.id, result);
-    await sendMessage(fullReaction.message as Message, formatRadarrResult(result));
+    await sendMessage(fullReaction.message as Message, withSiteNote(formatRadarrResult(result)));
     return;
   }
 
@@ -387,7 +387,7 @@ async function handleSelectionReaction(
     });
     await sendMessage(
       fullReaction.message as Message,
-      `${pending.title} - Season ${pending.seasonNumber} sent to the download client!`
+      withSiteNote(`${pending.title} - Season ${pending.seasonNumber} sent to the download client!`)
     );
     return;
   }
@@ -442,10 +442,17 @@ async function notifySelectionFailure(reaction: MessageReaction | PartialMessage
     const message = fullReaction.message;
     if (message.partial) return;
 
-    await sendMessage(message as Message, formatRequestFailure(error));
+    await sendMessage(message as Message, withSiteNote(formatRequestFailure(error)));
   } catch (error) {
     console.error("Failed to notify selection failure", error);
   }
+}
+
+// Only final replies include the note. Keep search updates and selection prompts concise.
+export function withSiteNote(result: string): string {
+  const note = "\n\n-# Try <https://nastastic.app> for your next request. Sign in with Plex to browse and track requests.";
+  const limit = 2000 - note.length;
+  return (result.length > limit ? result.slice(0, limit - 1) + "…" : result) + note;
 }
 
 export function formatRequestFailure(error: unknown): string {

@@ -45,3 +45,14 @@ test("website alerts wait for a private channel and successful send", async t =>
   assert.equal(messages[1].embeds[0].url, "https://nastastic.app/#title/movie:123");
   assert.deepEqual(await readdir(dir), ["other.tmp"]);
 });
+
+import { withSiteNote } from "../src/discord/messages.js";
+
+test("final Discord results retain their message and link to the site within Discord's limit", () => {
+  for (const result of ["Found!", "No matches.", "a".repeat(2000)]) {
+    const reply = withSiteNote(result);
+    assert.ok(reply.length <= 2000);
+    assert.ok(reply.startsWith(result.slice(0, 10)));
+    assert.equal(reply.match(/https:\/\/nastastic\.app/g)?.length, 1);
+  }
+});
